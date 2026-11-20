@@ -1,3 +1,4 @@
 .direnv
 *.pdf
+!masterthesis/text/thesis.pdf
 *.olean
