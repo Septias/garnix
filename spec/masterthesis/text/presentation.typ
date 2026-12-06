@@ -36,23 +36,23 @@
 
 == Agenda
 1. Motivation
-2. The declarative calculus
-3. The Algorithm
-4. Limits
+2. The Declarative System
+3. The Algorithmic System
+4. Limitations of Inference
 5. Extension: First-class labels
-6. Conclusion
+6. Outlook & Conclusion
 
 == Motivation
-- *NixLang* is the domain specific language (DSL) of the Nix ecosystem
+- *NixLang* is the domain-specific language (DSL) of the Nix ecosystem
 - The *Nix package manager* hosts over 140,000 packages (four million lines of NixLang code)
 - The package manager is the most up-to-date package repository
-- The *NixOs* operating system is known for its reliability and reproducibility-guarantees
-- *NixLang has no static typesystem for over 20 years*
+- The *NixOS* operating system is known for its reliability and reproducibility guarantees
+- *NixLang has had no static type system for over 20 years*
 - In this thesis, we tackle the issue of *type inference* again
 
 
 == Usage of NixLang
-- Systems and packages are configured using records
+- Systems and packages are configured using *records*
 - Asymmetric concatenation `//` merges configurations
 
 #v(0.5em)
@@ -83,24 +83,24 @@ $ a: b: (a ‖ b).l $
 - Otherwise, the result is $a.l$
 - If neither has $l$, a lookup error occurs
 - The problem is *field-attribution*
-- Whether the field should be attributed to a or b can not be decided on the spot
-- Every typesystem with row unification has to guess where the field is from
+- Whether the field should be attributed to $a$ or $b$ cannot be decided on the spot
+- Every type system with row unification has to guess where the field is from
 - We take another approach by *delaying the lookup operation*
 
 
 == The Goal of the Thesis
-Designing a *record calculus* for the NixLang that:
+Designing a *record calculus* for NixLang that:
 - Supports *asymmetric concatenation* and *first-class labels*
-- Respecting the following design goals:
-- *G1 No source changes*: A codebase of this size and change-frequencey can not be rewritten easily (no LTI)
-- *G2 No semantic change*: The lazy behaviour must be preserved to stay performative
-- *G3 Totality*: Type-inference must accept as much code as possible; including bad style
+- Respects the following design goals:
+- *G1 No source changes*: A codebase of this size and change frequency cannot be rewritten easily (no LTI)
+- *G2 No semantic change*: The lazy behaviour must be preserved to stay performant
+- *G3 Totality*: Type inference must accept as much code as possible, including bad style
 - *G4 Efficient inference*: To make it applicable, no exponential procedures, no backtracking
 
 
 == Contributions
 1. *MiniNix*: A record calculus with scoped labels, unknown type ★ and qualified schemes
-2. *Inference*: A sound and terminating inference algorith that deferres undecided lookups
+2. *Inference*: A sound and terminating inference algorithm that defers undecided lookups
 3. *Incompleteness*: An incompleteness analysis that shows where the algorithm fails
 4. *First-class labels*: An extension with first-class labels that fits our new approach
 5. *Lean mechanization*: Sorry-free, no additional axioms
@@ -110,7 +110,7 @@ Designing a *record calculus* for the NixLang that:
 
 == Syntax
 #figure(
-  caption: "Excerpt of MiniNix' syntax",
+  caption: "Excerpt of MiniNix's syntax.",
   box(width: 100%, stack(
     spacing: 20pt,
     subbox(caption: "Record Terms")[
@@ -216,7 +216,7 @@ Each use answers the lookup on its own:
 // - This is the price of G3
 
 
-= The Algorithm System
+= The Algorithmic System
 == Spines and Windows
 - Flatten a row into a sequence of fields and row-variables, called a *spine*
 
@@ -304,7 +304,7 @@ $ ((l: 𝓫 | ε) | (α | m: 𝓫)) quad ↦ quad ⟨l: 𝓫, α, m: 𝓫⟩ $
 
 
 == Inference
-- Algorithm W, except tha a blocked lookup is *parked* in the solver state
+- Algorithm W, except that a blocked lookup is *parked* in the solver state
 
 $ ⟨α ⊳ ρ.l ↓ δ⟩ quad Name("stump on blocker") α $
 
@@ -407,11 +407,11 @@ Inferred by the Lean implementation on *MacroNix*:
 ))
 
 == Contributions
-- A *type-safe record calculus (MiniNix)* with *asymmetric concatenation* and *let-polymorphis*
+- A *type-safe record calculus (MiniNix)* with *asymmetric concatenation* and *let-polymorphism*
 - A novel *lookup relation* on row types ⟨ρ.l ↓ r⟩ and its treatment as *qualified types*
 - Sound and terminating inference that *never backtracks* using *deferred lookups*
 - A simple *first-class label* extension, reusing the *existing machinery*
-- A *lean formalization* of all results, comprising 38.000 lines of code
+- A *Lean formalization* of all results, comprising 38,000 lines of code
 
 
 == Outlook
