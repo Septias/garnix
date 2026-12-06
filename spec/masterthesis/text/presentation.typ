@@ -24,21 +24,32 @@
 #let meta = [
   == Todo
   - ★ needs proper introduction
+  - Extra slide that motivates the unknown type?
 ]
 
-== Motivation of the Thesis
-- *NixLang* is a real-world domain specific language (DSL)
-- *NixLang* is the pure, lazy, untyped language for the Nix ecosystem
-- The package manager hosts over 140,000 packages (four million lines of NixLang code)
-- *Nixpkgs* host the package set and is one of the ten busiest repositories on GitHub
-- The operating system is used for server farms and personal use
-- *No type system in over twenty years*
+== Agenda
+1. Motivation
+2. The declarative calculus
+3. The Algorithm
+4. Limits
+5. Extension: First-class labels
+6. Conclusion
+
+== Motivation
+- *NixLang* is the domain specific language (DSL) of the Nix ecosystem
+- The *Nix package manager* hosts over 140,000 packages (four million lines of NixLang code)
+- The package manager is the most up-to-date package repository
+- The *NixOs* operating system is known for its reliability and reproducibility-guarantees
+- *NixLang has no static typesystem for over 20 years*
+- In this thesis, we tackle the issue of *type inference* again
 
 
-== Nix Idioms
-- Configurations are written as records (many key-value bindings)
+== Usage of NixLang
+- Systems and packages are configured using records
 - Asymmetric concatenation `//` merges configurations; the right side wins
 
+// Todo: better example
+// This one is too overloaded
 #v(0.5em)
 #text(15pt)[
   ```nix
@@ -53,10 +64,23 @@
   ```
 ]
 
+== Asymmetric Record Concatenation
+$ a: b: (a ‖ b).l $
 
-== The Problem
-Finding a *Record Calculus* for the nix language that
-- Supports *asymmetric concateantion* and *first-class labels*
+#v(0.5em)
+- If $b$ has $l$, the result is $b.l$ because of shadowing
+- Otherwise, the result is $a.l$
+- Neither has $l$: lookup error
+- The answer depends on the *arguments*, not on the definition
+// todo: verify this claim
+- Every typesystem with row unification has to guess where the field is from
+- We take another approach by delaying the lookup operation
+- To handle *asymmetric record concat* which only a few typesystems
+
+
+== The Goal of the Thesis
+Designing a *Record Calculus* for the NixLang that:
+- Supports *asymmetric concatenation* and *first-class labels*
 - Respecting the following design goals:
 - *G1 No source changes*: inference runs on today's nixpkgs without annotations
 - *G2 No semantic change*: no casts or dynamic checks; laziness is untouched
@@ -64,67 +88,51 @@ Finding a *Record Calculus* for the nix language that
 - *G4 Efficient inference*: nixpkgs is reachable from one file; no exponential procedures, no backtracking
 
 
-== Where does $l$ come from?
-$ a: b: (a ‖ b).l $
+// == The Wand Ambiguity
+// - Usual approach: a selection hands a field demand to unification
+// - For $a: {α}$ and $b: {β}$, unification has to solve the *Wand equation*
 
-#v(0.5em)
-- If $b$ has $l$, the result is $b.l$ because of shadowing
-- Otherwise, the result is $a.l$
-- Neither has $l$: lookup error, but Nix is lazy, so maybe never forced
-- The answer depends on the *arguments*, not on the definition
+// $ (β | α) scripts(≐)_r (l: 𝓫) $
 
-
-== The Wand Ambiguity
-- Usual approach: a selection hands a field demand to unification
-- For $a: {α}$ and $b: {β}$, unification has to solve the *Wand equation*
-
-$ (β | α) scripts(≐)_r (l: 𝓫) $
-
-- Two unifiers, neither more general than the other:
-$
-  [α ≔ (l: 𝓫), β ≔ ε] quad "or" quad [α ≔ ε, β ≔ (l: 𝓫)]
-$
-- No most general unifier (Wand, 1991)
+// - Two unifiers, neither more general than the other:
+// $
+//   [α ≔ (l: 𝓫), β ≔ ε] quad "or" quad [α ≔ ε, β ≔ (l: 𝓫)]
+// $
+// - No most general unifier (Wand, 1991)
 
 
-== Why Not Existing Systems?
-Every known remedy for the Wand ambiguity breaks a goal:
+// == Why Not Existing Systems?
+// Every known remedy for the Wand ambiguity breaks a goal:
 
-#v(0.5em)
-#table(
-  columns: (auto, auto, 1fr),
-  stroke: none,
-  inset: (x: 8pt, y: 6pt),
-  table.header([*Remedy*], [*Goal*], [*Systems*]),
-  table.hline(stroke: 0.5pt),
-  [Annotations, explicit rows], [G1], [Wand, Rémy],
-  [Casts], [G2], [gradual records],
-  [Reject the program], [G3], [disjoint concatenation],
-  [Backtracking, AC-unification], [G4], [set-theoretic types],
-)
+// #v(0.5em)
+// #table(
+//   columns: (auto, auto, 1fr),
+//   stroke: none,
+//   inset: (x: 8pt, y: 6pt),
+//   table.header([*Remedy*], [*Goal*], [*Systems*]),
+//   table.hline(stroke: 0.5pt),
+//   [Annotations, explicit rows], [G1], [Wand, Rémy],
+//   [Casts], [G2], [gradual records],
+//   [Reject the program], [G3], [disjoint concatenation],
+//   [Backtracking, AC-unification], [G4], [set-theoretic types],
+// )
 
-#v(0.5em)
-- HM(X) and Rose defer attribution to an unspecified solver
-- Closest: *Paszke and Xie*, first-class labels and asymmetric concatenation with unification-based inference. We build on it.
+// #v(0.5em)
+// - HM(X) and Rose defer attribution to an unspecified solver
+// - Closest: *Paszke and Xie*, first-class labels and asymmetric concatenation with unification-based inference. We build on it.
+
 
 == Contributions
-1. *MiniNix*: scoped labels, unknown type ★, three-valued lookup, qualified schemes; type-safe up to lookup errors and principal
-2. *Rows form a trace monoid*: normal form, cancellative; row unification without side conditions, most general on success
-3. *Inference*: sound and terminating; undecided lookups are deferred and kept as qualifiers
-4. *Incompleteness*: where and why unification and inference give up
-5. *First-class labels*: all results carry over
-6. *Lean mechanization*: sorry-free, no additional axioms
+1. *MiniNix*: scoped labels, unknown type ★, three-valued lookup, qualified schemes; type-safe up to lookup errors
+2. *Inference*: sound and terminating; undecided lookups are deferred and kept as qualifiers
+3. *Incompleteness*: where and why unification and inference give up
+4. *First-class labels*: all results carry over
+5. *Lean mechanization*: sorry-free, no additional axioms
 
-== Agenda
-1. MiniNix
-2. Metatheory
-3. Algorithm
-4. Limits
-5. First-class labels
-6. Mechanization
-7. Conclusion
 
 = MiniNix
+
+// todo: actually show syntax here?
 
 == Scoped Labels and Three-Valued Lookup
 - Concatenation loses nothing: $e₁ ‖ e₂ : {ρ₂ | ρ₁}$, the right operand comes first
@@ -234,6 +242,7 @@ $
   - cancellative: $(ρ | ρ₁) ≈ (ρ | ρ₂)$ implies $ρ₁ ≈ ρ₂$
 
 == Row Unification
+// todo: add a few of them unification rules
 - Lookups are deferred, so unification never receives field demands
 - Every move is *forced*: it keeps all unifiers. No backtracking (G4)
 - Verdicts: a solution $θ$, #clash, #occurs, or #stuck when no move applies
@@ -272,8 +281,6 @@ $ a: b: (a ‖ b).l $
 - No guess, no backtracking, no annotation
 
 = Limits
-// ~2 min
-
 == Irreducible Problems
 Some row equations have no most general unifier:
 
@@ -300,8 +307,6 @@ Some row equations have no most general unifier:
 - *Unrestricted T-★-intro*: ★ acts as a top type, unification only finds common instances
 
 = First-Class Labels
-// ~1-2 min
-
 == Keyed Lookup
 - Nix computes labels: `x.${e}` and `{ ${e} = v; }`
 - Keys $k ::= l | α | ∗$: literal, label variable, or unknown string
