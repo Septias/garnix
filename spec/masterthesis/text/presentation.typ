@@ -1,12 +1,19 @@
 #import "@preview/touying:0.7.4": *
 #import themes.simple: *
-#import "./functions.typ": b, derive, flexbox, type_name
+#import "./functions.typ": b, derive, flexbox, subbox, type_name
 #import "./sections/02_declarative.typ": (
-  declarative, instantiation, row_lookup, semantics,
+  declarative, instantiation, row_lookup, semantics, syntax,
+)
+#import "./sections/04_unification.typ": (
+  u_band, u_clash, u_go, u_no, u_ok, u_phase, u_step,
 )
 
-#show: simple-theme.with(aspect-ratio: "16-9")
+#show: simple-theme.with(
+  aspect-ratio: "16-9",
+  config-colors(primary: rgb("#344A9A")),
+)
 #set text(size: 18pt)
+#show figure.caption: set text(size: 14pt)
 
 #let Name(block) = text(fill: gray, block)
 #let dim(body) = text(fill: gray, body)
@@ -46,23 +53,27 @@
 
 == Usage of NixLang
 - Systems and packages are configured using records
-- Asymmetric concatenation `//` merges configurations; the right side wins
+- Asymmetric concatenation `//` merges configurations
 
-// Todo: better example
-// This one is too overloaded
 #v(0.5em)
-#text(15pt)[
+#figure(caption: "A package definition, partially overridden with //.", text(
+  15pt,
+)[
   ```nix
-  # 1. A package is marked broken; the rest of its meta survives.
-  drv: drv // { meta = (drv.meta or { }) // { broken = true; }; }
-
-  # 2. In a derivation, fields are overridden with extra fields.
-  mkDerivation (args // { buildInputs = (args.buildInputs or [ ]) ++ [ extra ]; })
-
-  # 3. A conditional build based on the host platform.
-  { pname = "hello"; } // lib.optionalAttrs stdenv.isDarwin { NIX_LDFLAGS = "-liconv"; }
+  {
+    name = "Sioyek";
+    version = 1.2.0;
+    source = (…);
+    builtInputs = [ pkgs.cc pkgs.rustc ];
+    meta = { … };
+  } // {
+    source = pkgs.fetchGitHub {
+      name = "sioyek";
+      commit = "9b12tD5";
+    };
+  }
   ```
-]
+])
 
 == Asymmetric Record Concatenation
 $ a: b: (a ‖ b).l $
@@ -70,205 +81,243 @@ $ a: b: (a ‖ b).l $
 #v(0.5em)
 - If $b$ has $l$, the result is $b.l$ because of shadowing
 - Otherwise, the result is $a.l$
-- Neither has $l$: lookup error
-- The answer depends on the *arguments*, not on the definition
-// todo: verify this claim
+- If neither has $l$, a lookup error occurs
+- The problem is *field-attribution*
+- Whether the field should be attributed to a or b can not be decided on the spot
 - Every typesystem with row unification has to guess where the field is from
-- We take another approach by delaying the lookup operation
-- To handle *asymmetric record concat* which only a few typesystems
+- We take another approach by *delaying the lookup operation*
 
 
 == The Goal of the Thesis
-Designing a *Record Calculus* for the NixLang that:
+Designing a *record calculus* for the NixLang that:
 - Supports *asymmetric concatenation* and *first-class labels*
 - Respecting the following design goals:
-- *G1 No source changes*: inference runs on today's nixpkgs without annotations
-- *G2 No semantic change*: no casts or dynamic checks; laziness is untouched
-- *G3 Totality*: all working code gets a type; ambiguity is reported, not rejected
-- *G4 Efficient inference*: nixpkgs is reachable from one file; no exponential procedures, no backtracking
-
-
-// == The Wand Ambiguity
-// - Usual approach: a selection hands a field demand to unification
-// - For $a: {α}$ and $b: {β}$, unification has to solve the *Wand equation*
-
-// $ (β | α) scripts(≐)_r (l: 𝓫) $
-
-// - Two unifiers, neither more general than the other:
-// $
-//   [α ≔ (l: 𝓫), β ≔ ε] quad "or" quad [α ≔ ε, β ≔ (l: 𝓫)]
-// $
-// - No most general unifier (Wand, 1991)
-
-
-// == Why Not Existing Systems?
-// Every known remedy for the Wand ambiguity breaks a goal:
-
-// #v(0.5em)
-// #table(
-//   columns: (auto, auto, 1fr),
-//   stroke: none,
-//   inset: (x: 8pt, y: 6pt),
-//   table.header([*Remedy*], [*Goal*], [*Systems*]),
-//   table.hline(stroke: 0.5pt),
-//   [Annotations, explicit rows], [G1], [Wand, Rémy],
-//   [Casts], [G2], [gradual records],
-//   [Reject the program], [G3], [disjoint concatenation],
-//   [Backtracking, AC-unification], [G4], [set-theoretic types],
-// )
-
-// #v(0.5em)
-// - HM(X) and Rose defer attribution to an unspecified solver
-// - Closest: *Paszke and Xie*, first-class labels and asymmetric concatenation with unification-based inference. We build on it.
+- *G1 No source changes*: A codebase of this size and change-frequencey can not be rewritten easily (no LTI)
+- *G2 No semantic change*: The lazy behaviour must be preserved to stay performative
+- *G3 Totality*: Type-inference must accept as much code as possible; including bad style
+- *G4 Efficient inference*: To make it applicable, no exponential procedures, no backtracking
 
 
 == Contributions
-1. *MiniNix*: scoped labels, unknown type ★, three-valued lookup, qualified schemes; type-safe up to lookup errors
-2. *Inference*: sound and terminating; undecided lookups are deferred and kept as qualifiers
-3. *Incompleteness*: where and why unification and inference give up
-4. *First-class labels*: all results carry over
-5. *Lean mechanization*: sorry-free, no additional axioms
+1. *MiniNix*: A record calculus with scoped labels, unknown type ★ and qualified schemes
+2. *Inference*: A sound and terminating inference algorith that deferres undecided lookups
+3. *Incompleteness*: An incompleteness analysis that shows where the algorithm fails
+4. *First-class labels*: An extension with first-class labels that fits our new approach
+5. *Lean mechanization*: Sorry-free, no additional axioms
 
 
 = MiniNix
 
-// todo: actually show syntax here?
+== Syntax
+#figure(
+  caption: "Excerpt of MiniNix' syntax",
+  box(width: 100%, stack(
+    spacing: 20pt,
+    subbox(caption: "Record Terms")[
+      $
+        #type_name("Expressions") e & ::= { ξ } | (e₁ ‖ e₂) | e.l \
+        #type_name("Record Body") ξ & ::= ε | l = e | (ξ₁ | ξ₂) \
+      $
+    ],
+    subbox(caption: "Record Types")[
+      $
+                 #type_name("Type") τ, δ & ::= { ρ } \
+                     #type_name("Row") ρ & ::= ε | α | l: τ | (ρ₁ | ρ₂) \
+             #type_name("Constraints") Q & ::= ε | Q, ⟨ρ.l ↓ δ⟩ \
+             #type_name("Type Scheme") σ & ::= ∀(macron(α): macron(κ)). Q ⇒ τ | τ \
+        #type_name("Type Environment") Γ & ::= ∅ | Γ · (x: σ) | Γ · (α: κ) \
+      $
+    ],
+  )),
+)
 
 == Scoped Labels and Three-Valued Lookup
 - Concatenation loses nothing: $e₁ ‖ e₂ : {ρ₂ | ρ₁}$, the right operand comes first
 - Duplicate labels stay in the row and lookup takes the leftmost one
-- Lookup $ρ.l ↓ r$ has *three* results:
+- Lookup $ρ.l ↓ r$ has three results:
 
 $
   r ::= τ #h(1em) Name("found") quad | quad ⊥ #h(1em) Name("absent") quad | quad ? #h(1em) Name("blocked on a row-variable")
 $
 
 #v(0.5em)
-#align(center, text(15pt, flexbox(
-  derive("L-hit", ($l₁ = l₂$,), $(l₁: τ).l₂ ↓ τ$),
-  derive("L-miss", ($l₁ ≠ l₂$,), $(l₁: τ).l₂ ↓ ⊥$),
-  derive("L-var", (), $α.l ↓ #h(0.2em) ?$),
-  derive("L-conc-skip", ($ρ₁.l ↓ ⊥$, $ρ₂.l ↓ r$), $(ρ₁ | ρ₂).l ↓ r$),
-)))
+#figure(caption: "Selected rules of the three-valued row lookup.", text(
+  15pt,
+  flexbox(
+    derive("L-hit", ($l₁ = l₂$,), $(l₁: τ).l₂ ↓ τ$),
+    derive("L-miss", ($l₁ ≠ l₂$,), $(l₁: τ).l₂ ↓ ⊥$),
+    derive("L-var", (), $α.l ↓ #h(0.2em) ?$),
+    derive("L-conc-skip", ($ρ₁.l ↓ ⊥$, $ρ₂.l ↓ r$), $(ρ₁ | ρ₂).l ↓ r$),
+  ),
+))
 
 - A blocked lookup advances once substitution solves the row-variable
 
 == Qualified Schemes
+$ (x: x.l) : ∀(β: "Row", δ: "Type"). #h(0.3em) ⟨β.l ↓ δ⟩ ⇒ {β} → δ $
+
 - $x: x.l$ has the typings ${l: 𝓫} → 𝓫$ and ${ε} → ★$, but not ${ε} → {ε}$
-- No plain scheme captures exactly these
-- A *stump* $⟨ρ.l ↓ δ⟩$ records a pending lookup in the scheme:
+- The function type needs a variable as return type
+- The constraint $⟨ρ.l ↓ δ⟩$ captures the exact lookup requirement
 
-$ "selQ" = ∀(β: "Row", δ: "Type"). #h(0.3em) ⟨β.l ↓ δ⟩ ⇒ {β} → δ $
 
-- Every instance *replays* the lookup and fixes $δ$:
-
-#text(15pt, table(
-  columns: 3,
-  stroke: none,
-  inset: (x: 10pt, y: 5pt),
-  [$β ≔ (l: 𝓫)$], [hit], [$δ = 𝓫$],
-  [$β ≔ ε$], [miss], [$δ = ★$],
-  [$β$ still blocked], [$?$], [$δ = ★$],
-))
-
-== The Running Example
+== The Wand Ambiguity, Typed
 $ f = a: b: (a ‖ b).l $
 $ f : ∀(α, β: "Row", δ: "Type"). #h(0.3em) ⟨(β | α).l ↓ δ⟩ ⇒ {α} → {β} → δ $
 
 #v(0.5em)
 Each use answers the lookup on its own:
 
-#table(
-  columns: 3,
-  stroke: none,
-  inset: (x: 10pt, y: 6pt),
-  [$f {l = c₁} {}$], [$(ε | l: 𝓫_(c₁)).l$], [$𝓫_(c₁)$],
-  [$f {l = c₁} {l = c₂}$],
-  [$(l: 𝓫_(c₂) | l: 𝓫_(c₁)).l$],
-  [$𝓫_(c₂)$ #dim[(shadowing)]],
+#figure(
+  caption: [Three uses of $f$, with the instantiated lookup and its result.],
+  table(
+    columns: 3,
+    stroke: none,
+    inset: (x: 10pt, y: 6pt),
+    [$f {l = c₁} {}$], [$(ε | l: 𝓫_(c₁)).l$], [$𝓫_(c₁)$],
+    [$f {l = c₁} {l = c₂}$],
+    [$(l: 𝓫_(c₂) | l: 𝓫_(c₁)).l$],
+    [$𝓫_(c₂)$ #dim[(shadowing)]],
 
-  [$f {} {}$], [$(ε | ε).l$], [★],
+    [$f {} {}$], [$(ε | ε).l$], [★],
+  ),
 )
 
 #v(0.5em)
-- Unification never has to attribute the field
 
-== Typing Rules
-#align(center, flexbox(
-  derive(
-    "T-conc",
-    ($Γ ⊢ e₁: {ρ₁}$, $Γ ⊢ e₂: {ρ₂}$),
-    $Γ ⊢ e₁ ‖ e₂: { ρ₂ | ρ₁ }$,
-  ),
-  derive("T-sel", ($Γ ⊢ e: {ρ}$, $ρ.l ↓ τ$), $Γ ⊢ e.l: τ$),
-  derive("T-sel-⊥", ($Γ ⊢ e: {ρ}$, $ρ.l ↓ ⊥$), $Γ ⊢ e.l: ★$),
-  derive("T-sel-★", ($Γ ⊢ e: {ρ}$, $ρ.l ↓ #h(0.2em) ?$), $Γ ⊢ e.l: ★$),
-))
+// == Typing Rules
+// #align(center, flexbox(
+//   derive(
+//     "T-conc",
+//     ($Γ ⊢ e₁: {ρ₁}$, $Γ ⊢ e₂: {ρ₂}$),
+//     $Γ ⊢ e₁ ‖ e₂: { ρ₂ | ρ₁ }$,
+//   ),
+//   derive("T-sel", ($Γ ⊢ e: {ρ}$, $ρ.l ↓ τ$), $Γ ⊢ e.l: τ$),
+//   derive("T-sel-⊥", ($Γ ⊢ e: {ρ}$, $ρ.l ↓ ⊥$), $Γ ⊢ e.l: ★$),
+//   derive("T-sel-★", ($Γ ⊢ e: {ρ}$, $ρ.l ↓ #h(0.2em) ?$), $Γ ⊢ e.l: ★$),
+// ))
 
-#v(0.5em)
-- A definite miss is typed at ★: Nix is lazy, the error may never be forced (G3)
-- ★ has no elimination form: it can be passed on, but not used
+// #v(0.5em)
+// - A definite miss is typed at ★: Nix is lazy, the error may never be forced (G3)
+// - ★ has no elimination form: it can be passed on, but not used
 
-= Metatheory
+// = Metatheory
 
-== Type Safety
-Call-by-name small-step semantics with a lookup error $↯$ for selecting a missing field.
+// == Type Safety
+// Call-by-name small-step semantics with a lookup error $↯$ for selecting a missing field.
 
-#v(0.5em)
-*Theorem (Progress).* If $∅ ⊢ e : τ$, then $e$ is a value, $e → e′$, or $e ↯$.
+// #v(0.5em)
+// *Theorem (Progress).* If $∅ ⊢ e : τ$, then $e$ is a value, $e → e′$, or $e ↯$.
 
-*Theorem (Preservation).* If $∅ ⊢ e : τ$ and $e → e′$, then $∅ ⊢ e′ : τ$.
+// *Theorem (Preservation).* If $∅ ⊢ e : τ$ and $e → e′$, then $∅ ⊢ e′ : τ$.
 
-#v(0.5em)
-- Safety holds *up to lookup errors*: a selection typed at ★ may still fail
-- This is the price of G3
+// #v(0.5em)
+// - Safety holds *up to lookup errors*: a selection typed at ★ may still fail
+// - This is the price of G3
 
 
-= Algorithm
+= The Algorithm System
 == Spines and Windows
-- Flatten a row into a *spine*: a sequence of fields and row-variables
+- Flatten a row into a sequence of fields and row-variables, called a *spine*
 
 $ ((l: 𝓫 | ε) | (α | m: 𝓫)) quad ↦ quad ⟨l: 𝓫, α, m: 𝓫⟩ $
 
 - Fields with distinct labels commute; *nothing crosses a row-variable*
-- A *window* is the field-only segment at either end
-
-$
-  ⟨underbrace(#[$m: 𝓫, l: 𝓫$], "leading window"), α, underbrace(#[$l: 𝓫′$], "trailing window")⟩
-$
-
 - Rows modulo $≈$ form a *trace monoid*:
-  - decidable equivalence with a normal form
-  - cancellative: $(ρ | ρ₁) ≈ (ρ | ρ₂)$ implies $ρ₁ ≈ ρ₂$
+  - Decidable equivalence with a normal form
+  - Cancellative: $(ρ | ρ₁) ≈ (ρ | ρ₂)$ implies $ρ₁ ≈ ρ₂$
+
 
 == Row Unification
-// todo: add a few of them unification rules
 - Lookups are deferred, so unification never receives field demands
-- Every move is *forced*: it keeps all unifiers. No backtracking (G4)
+- Every move is *forced* (it keeps all unifiers) so no backtracking (G4)
 - Verdicts: a solution $θ$, #clash, #occurs, or #stuck when no move applies
 
-#v(0.5em)
-*Theorem.* Unification terminates. A solution is a most general unifier. #clash and #occurs mean no unifier exists.
+#v(0.3em)
+#figure(caption: "The first row-moves, in the order they are tried.", scale(
+  120%,
+  reflow: true,
+  box(width: 15cm, stack(
+    spacing: 8pt,
+    align(center, box(
+      inset: (x: 14pt, y: 7pt),
+      radius: 4pt,
+      fill: luma(96%),
+      stroke: 0.5pt + luma(70%),
+      text(10pt, $s₁ scripts(≐)_r s₂$),
+    )),
+    align(center, text(size: 14pt, fill: luma(60%), "↓")),
+    table(
+      columns: (auto, auto, auto, 1fr, auto),
+      stroke: (x, y) => (top: if y > 0 { 0.4pt + luma(88%) }),
+      inset: (x: 8pt, y: 7pt),
+      row-gutter: 0pt,
 
-#v(0.5em)
-- #stuck is conservative: the Wand equation is stuck, but so are some solvable problems
+      u_phase("exhaust", u_band.exhaust, 2),
+      ..u_step(
+        both: true,
+        "U-ε-var",
+        [$⟨⟩ scripts(≐)_r s$ with $s$ field-free],
+        $[overline(β) ≔ ε]$,
+        u_ok,
+      ),
+      ..u_step(
+        both: true,
+        "U-ε-clash",
+        [$⟨⟩ scripts(≐)_r s$ with a field in $s$],
+        u_clash,
+        u_no,
+      ),
+
+      u_phase("cancel", u_band.cancel, 2),
+      ..u_step(
+        "U-cancel-L",
+        $α · t₁ scripts(≐)_r α · t₂$,
+        [cancel, recurse on $t₁, t₂$],
+        u_go,
+      ),
+      ..u_step(
+        "U-cancel-R",
+        $t₁ · α scripts(≐)_r t₂ · α$,
+        [cancel, recurse on $t₁, t₂$],
+        u_go,
+      ),
+
+      u_phase("solve", u_band.solve, 2),
+      ..u_step(
+        "U-var-collapse",
+        both: true,
+        $α scripts(≐)_r s$ + [, ] + $α ∈ "vars"(s)$ + [, $s$ field-free],
+        $[overline(β) ≔ ε]$,
+        u_ok,
+      ),
+      ..u_step(
+        "U-var-solve",
+        both: true,
+        $α scripts(≐)_r s$ + [, ] + $α ∉ "rv"(s)$,
+        $[α ≔ s]$,
+        u_ok,
+      ),
+    ),
+  )),
+))
+
 
 == Inference
-- Algorithm W, except at selection: a blocked lookup is *parked* in the solver state
+- Algorithm W, except tha a blocked lookup is *parked* in the solver state
 
 $ ⟨α ⊳ ρ.l ↓ δ⟩ quad Name("stump on blocker") α $
 
-- When unification solves the blocker, the stump *wakes up*:
+- When unification solves the blocker, the stump wakes up:
   - *hit*: unify $δ$ with the field type
   - *miss*: $δ ≔ ★$
   - *blocked again*: repark on the new blocker
 - At let, stumps on generalized variables become qualifiers of the scheme
-- The entry point checks that the scheme has an instance (fillability)
 
 #v(0.5em)
 *Theorem.* Inference terminates, and every instance of the inferred scheme is a declarative typing.
 
-== Running Example
+== The Wand Ambiguity, Inferred
 $ a: b: (a ‖ b).l $
 
 1. $a: {α}$, $b: {β}$, concatenation gives ${β | α}$
@@ -280,31 +329,31 @@ $ a: b: (a ‖ b).l $
 #v(0.5em)
 - No guess, no backtracking, no annotation
 
-= Limits
-== Irreducible Problems
-Some row equations have no most general unifier:
+// = Limitations of Inference
+// == Irreducible Problems
+// Some row equations have no most general unifier:
 
-#v(0.5em)
-#table(
-  columns: (auto, 1fr),
-  stroke: none,
-  inset: (x: 8pt, y: 6pt),
-  [*Wand*], [$(α₁ | … | α_n) scripts(≐)_r (l: 𝓫)$ #h(1em) no mgu],
-  [*Two-sided*], [$(α | l: 𝓫) scripts(≐)_r (l: 𝓫 | β)$ #h(1em) no mgu],
-  [*Shift*],
-  [$(α | l: 𝓫) scripts(≐)_r (l: 𝓫 | α)$ #h(1em) no finite complete set],
-)
+// #v(0.5em)
+// #figure(caption: "The three irreducible row problems.", table(
+//   columns: (auto, auto, auto),
+//   align: left,
+//   stroke: none,
+//   inset: (x: 8pt, y: 6pt),
+//   [*Wand*], [$(α₁ | … | α_n) scripts(≐)_r (l: 𝓫)$], [no mgu],
+//   [*Two-sided*], [$(α | l: 𝓫) scripts(≐)_r (l: 𝓫 | β)$], [no mgu],
+//   [*Shift*], [$(α | l: 𝓫) scripts(≐)_r (l: 𝓫 | α)$], [no finite complete set],
+// ))
 
-#v(0.5em)
-- All three are reported as #stuck
-- The running example avoids them: its lookup is deferred, never handed to unification
+// #v(0.5em)
+// - All three are reported as #stuck
+// - The running example avoids them: its lookup is deferred, never handed to unification
 
-== Where Inference Gives Up
-- *Solvable but stuck*: $(α | l: 𝓫) scripts(≐)_r (β | m: 𝓫)$ has an mgu, but the host move only works at the leading end
-- *Stuck equations*: a typing needs only some unifier; inference needs a most general one
-- *Partially generalized lets*: a variable that cannot be generalized stays monomorphic
-- *Dead bindings*: $#b[let] x = c #h(0.2em) c #b[in] c$ types declaratively but clashes in inference
-- *Unrestricted T-★-intro*: ★ acts as a top type, unification only finds common instances
+// == Where Inference Gives Up
+// - *Solvable but stuck*: $(α | l: 𝓫) scripts(≐)_r (β | m: 𝓫)$ has an mgu, but the host move only works at the leading end
+// - *Stuck equations*: a typing needs only some unifier; inference needs a most general one
+// - *Partially generalized lets*: a variable that cannot be generalized stays monomorphic
+// - *Dead bindings*: $#b[let] x = c #h(0.2em) c #b[in] c$ types declaratively but clashes in inference
+// - *Unrestricted T-★-intro*: ★ acts as a top type, unification only finds common instances
 
 = First-Class Labels
 == Keyed Lookup
@@ -319,31 +368,34 @@ $
 $
 
 #v(0.5em)
-- Three new lookup rules, one new unification move
-- Type safety, unification theorems, soundness and termination of inference carry over
+- Only three new lookup rules and one new unification move are needed
+- Type safety, unification theorems, soundness and termination of inference all carry over
 
 = Conclusion
 
-== The Idioms, Typed
-Inferred by the Lean implementation on MacroNix:
+== Typed Nix Code
+Inferred by the Lean implementation on *MacroNix*:
 
 #v(0.5em)
-#text(15pt)[
+#figure(caption: "The conditional-extension idiom and its inferred type.", text(
+  15pt,
+)[
   ```nix
   drv: drv // { meta = (drv.meta or {}) // { broken = false; }; }
   ```
   $
     ⟨(ρ₁ | "meta": {ε})."meta" ↓ {ρ₂}⟩ ⇒ {ρ₁} → {"meta": {"broken": "bool" | ρ₂} | ρ₁}
   $
-]
+])
 
 - `broken` shadows the old one, all other fields of `meta` and `drv` survive
 - The default `or {}` ensures the lookup never misses
 - Override and conditional extension are typed likewise; `optionalAttrs` needs unions for its conditional
 
 == Goals Revisited
-#table(
-  columns: (auto, auto, 1fr),
+#figure(caption: "The design goals and how far MiniNix meets them.", table(
+  columns: (auto, auto, auto),
+  align: left,
   stroke: none,
   inset: (x: 8pt, y: 8pt),
   [*G1*], [No source changes], [met for MiniNix, not yet for full Nix],
@@ -352,22 +404,22 @@ Inferred by the Lean implementation on MacroNix:
   [*G4*],
   [Efficient inference],
   [first-order, no backtracking, terminates; complexity bound open],
-)
+))
 
 == Contributions
-- *MiniNix*: three-valued lookup and qualified schemes solve the Wand ambiguity by deferring it
-- Type-safe up to lookup errors; qualified schemes are principal where plain ones are not
-- Rows as a trace monoid: forced, most general row unification
-- Sound and terminating inference that never backtracks
-- First-class labels on top, all results carry over
-- Everything mechanized in Lean
+- A *type-safe record calculus (MiniNix)* with *asymmetric concatenation* and *let-polymorphis*
+- A novel *lookup relation* on row types ⟨ρ.l ↓ r⟩ and its treatment as *qualified types*
+- Sound and terminating inference that *never backtracks* using *deferred lookups*
+- A simple *first-class label* extension, reusing the *existing machinery*
+- A *lean formalization* of all results, comprising 38.000 lines of code
+
 
 == Outlook
 - *Eliminators for ★*: gradual typing without casts, relying on the runtime checks of the Nix evaluator
+- *Conditionals and Lists*: faithful typing needs unions
 - *Recursion*: recursive lets with the standard ML treatment
-- *Conditionals and lists*: faithful typing needs unions
 - *Row equivalence*: identify ${l: τ | l: τ′}$ with ${l: τ}$, as Nix does
-- *Completeness*: a statement for typings without T-★-intro
+
 
 = Thank you for listening!
 
@@ -375,7 +427,6 @@ Inferred by the Lean implementation on MacroNix:
 #set heading(numbering: none)
 
 = Backup
-
 == Typing Rules
 #text(12pt, declarative)
 
