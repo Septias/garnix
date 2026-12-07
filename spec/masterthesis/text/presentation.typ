@@ -194,37 +194,6 @@ Each use answers the lookup on its own:
 
 #v(0.5em)
 
-// == Typing Rules
-// #align(center, flexbox(
-//   derive(
-//     "T-conc",
-//     ($Γ ⊢ e₁: {ρ₁}$, $Γ ⊢ e₂: {ρ₂}$),
-//     $Γ ⊢ e₁ ‖ e₂: { ρ₂ | ρ₁ }$,
-//   ),
-//   derive("T-sel", ($Γ ⊢ e: {ρ}$, $ρ.l ↓ τ$), $Γ ⊢ e.l: τ$),
-//   derive("T-sel-⊥", ($Γ ⊢ e: {ρ}$, $ρ.l ↓ ⊥$), $Γ ⊢ e.l: ★$),
-//   derive("T-sel-★", ($Γ ⊢ e: {ρ}$, $ρ.l ↓ #h(0.2em) ?$), $Γ ⊢ e.l: ★$),
-// ))
-
-// #v(0.5em)
-// - A definite miss is typed at ★: Nix is lazy, the error may never be forced (G3)
-// - ★ has no elimination form: it can be passed on, but not used
-
-// = Metatheory
-
-// == Type Safety
-// Call-by-name small-step semantics with a lookup error $↯$ for selecting a missing field.
-
-// #v(0.5em)
-// *Theorem (Progress).* If $∅ ⊢ e : τ$, then $e$ is a value, $e → e′$, or $e ↯$.
-
-// *Theorem (Preservation).* If $∅ ⊢ e : τ$ and $e → e′$, then $∅ ⊢ e′ : τ$.
-
-// #v(0.5em)
-// - Safety holds *up to lookup errors*: a selection typed at ★ may still fail
-// - This is the price of G3
-
-
 = The Algorithmic System
 == Spines and Windows
 - Flatten a row into a sequence of fields and row-variables, called a *spine*
