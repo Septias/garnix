@@ -52,8 +52,8 @@
 
 
 == Usage of NixLang
-- Systems and packages are configured using *records*
-- Asymmetric concatenation `//` merges configurations
+- Systems and packages configurations are built from *records*
+- A record is a composed of multiple key-value bindings
 
 #v(0.5em)
 #figure(caption: "A package definition, partially overridden with //.", text(
@@ -84,23 +84,28 @@ $ a: b: (a ‖ b).l $
 - If neither has $l$, a lookup error occurs
 - The problem is *field-attribution*
 - Whether the field should be attributed to $a$ or $b$ cannot be decided on the spot
-- Every type system with row unification has to guess where the field is from
-- We take another approach by *delaying the lookup operation*
+// actually more reasons here
+- So every type system with row unification has to *guess* where the field is from
+- In this thesis we explore another route: *Delaying the lookup operation* as far as possible
 
 
 == The Goal of the Thesis
-Designing a *record calculus* for NixLang that:
+Desig a *record calculus* for NixLang that:
 - Supports *asymmetric concatenation* and *first-class labels*
-- Respects the following design goals:
-- *G1 No source changes*: A codebase of this size and change frequency cannot be rewritten easily (no LTI)
+
+#v(1cm)
+
+// A bit overloaded to explain every one of them maybe
+Respect the following design goals:
+- *G1 No source changes*: A codebase of this size and change frequency cannot be rewritten easily
 - *G2 No semantic change*: The lazy behaviour must be preserved to stay performant
 - *G3 Totality*: Type inference must accept as much code as possible, including bad style
-- *G4 Efficient inference*: To make it applicable, no exponential procedures, no backtracking
+- *G4 Efficient inference*: To make it applicable, no exponential decision procedures, no backtracking
 
 
 == Contributions
-1. *MiniNix*: A record calculus with scoped labels, unknown type ★ and qualified schemes
-2. *Inference*: A sound and terminating inference algorithm that defers undecided lookups
+1. *MiniNix*: A record calculus with *scoped labels*, *unknown type ★* and *qualified schemes*
+2. *Inference*: A sound and terminating inference algorithm with *deferred lookups*
 3. *Incompleteness*: An incompleteness analysis that shows where the algorithm fails
 4. *First-class labels*: An extension with first-class labels that fits our new approach
 5. *Lean mechanization*: Sorry-free, no additional axioms
@@ -131,13 +136,23 @@ Designing a *record calculus* for NixLang that:
   )),
 )
 
-== Scoped Labels and Three-Valued Lookup
-- Concatenation loses nothing: $e₁ ‖ e₂ : {ρ₂ | ρ₁}$, the right operand comes first
-- Duplicate labels stay in the row and lookup takes the leftmost one
-- Lookup $ρ.l ↓ r$ has three results:
+== Scoped Labels
+- A record consists of multiple key-value bindings ${l: τ | m: τ | k : τ}$
+- If a labels is present multiple times, the left-most occurrence wins
 
+${ l: τ | m: τ' | l: τ' }.l quad : τ$
+
+- Record concatenation then only the combines the argument types
+- Given $e₁ : ρ₁$ and $e₂: ρ₂$, the term $(e₁ ‖ e₂)$ has type ${ρ₂ | ρ₁}$
+
+
+== A Three Valued Lookup Relation
+- The left-first lookup relation $e.l ↓ r$ then gives precedence to the second operand
+- A blocked lookup advances once substitution solves the row-variable
+
+#v(3em)
 $
-  r ::= τ #h(1em) Name("found") quad | quad ⊥ #h(1em) Name("absent") quad | quad ? #h(1em) Name("blocked on a row-variable")
+  r ::= τ #h(1em) Name("found") quad | quad ⊥ #h(1em) Name("absent") quad | quad ? #h(1em) Name("undecidible")
 $
 
 #v(0.5em)
@@ -151,19 +166,15 @@ $
   ),
 ))
 
-- A blocked lookup advances once substitution solves the row-variable
-
-== Qualified Schemes
-$ (x: x.l) : ∀(β: "Row", δ: "Type"). #h(0.3em) ⟨β.l ↓ δ⟩ ⇒ {β} → δ $
-
-- $x: x.l$ has the typings ${l: 𝓫} → 𝓫$ and ${ε} → ★$, but not ${ε} → {ε}$
-- The function type needs a variable as return type
-- The constraint $⟨ρ.l ↓ δ⟩$ captures the exact lookup requirement
-
 
 == The Wand Ambiguity, Typed
-$ f = a: b: (a ‖ b).l $
-$ f : ∀(α, β: "Row", δ: "Type"). #h(0.3em) ⟨(β | α).l ↓ δ⟩ ⇒ {α} → {β} → δ $
+- Problem: $a: b: (a ‖ b).l$ can still not be typed
+- Instead of deciding the lookup on the spot, *we leave a variable in its place*
+- The constraint $⟨ρ.l ↓ δ⟩$ captures the exact lookup requirement
+
+$
+  (a: b: (a ‖ b).l) : ∀(α, β: "Row", δ: "Type"). #h(0.3em) ⟨(β | α).l ↓ δ⟩ ⇒ {α} → {β} → δ
+$
 
 #v(0.5em)
 Each use answers the lookup on its own:
@@ -175,9 +186,7 @@ Each use answers the lookup on its own:
     stroke: none,
     inset: (x: 10pt, y: 6pt),
     [$f {l = c₁} {}$], [$(ε | l: 𝓫_(c₁)).l$], [$𝓫_(c₁)$],
-    [$f {l = c₁} {l = c₂}$],
-    [$(l: 𝓫_(c₂) | l: 𝓫_(c₁)).l$],
-    [$𝓫_(c₂)$ #dim[(shadowing)]],
+    [$f {l = c₁} {l = c₂}$], [$(l: 𝓫_(c₂) | l: 𝓫_(c₁)).l$], [$𝓫_(c₂)$],
 
     [$f {} {}$], [$(ε | ε).l$], [★],
   ),
@@ -222,7 +231,7 @@ Each use answers the lookup on its own:
 
 $ ((l: 𝓫 | ε) | (α | m: 𝓫)) quad ↦ quad ⟨l: 𝓫, α, m: 𝓫⟩ $
 
-- Fields with distinct labels commute; *nothing crosses a row-variable*
+- Fields with distinct labels commute and nothing crosses a row-variable
 - Rows modulo $≈$ form a *trace monoid*:
   - Decidable equivalence with a normal form
   - Cancellative: $(ρ | ρ₁) ≈ (ρ | ρ₂)$ implies $ρ₁ ≈ ρ₂$
