@@ -29,17 +29,14 @@
   #text(14pt)[Master Thesis - University of Freiburg]
 ]
 
-#let meta = [
-  == Todo
-  - Extra slide that motivates the unknown type?
-]
 
 == Agenda
 1. Motivation
 2. The Declarative System
 3. The Algorithmic System
 4. Extension: First-class labels
-5. Outlook & Conclusion
+5. Conclusion
+
 
 == Motivation
 - *NixLang* is the domain-specific language (DSL) of the Nix ecosystem
@@ -84,7 +81,7 @@ $ a: b: (a ‖ b).l $
 - The problem is *field-attribution*
 - Whether the field should be attributed to $a$ or $b$ cannot be decided on the spot
 - All existing systems decide early: they annotate, cast, reject, or backtrack
-- In this thesis we explore another route: *Delaying the attribution decision* as far as possible
+- In this thesis we explore another route: *Delaying the attribution decision* as long as possible
 
 
 == The Goal of the Thesis
@@ -96,15 +93,15 @@ Design a *record calculus* for NixLang that:
 Respecting the following design goals:
 - *G1 No source changes*: A codebase of this size and change frequency cannot be rewritten easily
 - *G2 No semantic change*: Typing must not alter evaluation (laziness, errors)
-- *G3 Totality*: Type inference must accept as much code as possible, including bad style
-- *G4 Efficient inference*: To make it applicable, no exponential decision procedures, no backtracking
+- *G3 Totality*: Type inference must accept as much code as possible
+  - Instead of rejecting, undecidible cases are marked by an unkown type ★
+- *G4 Efficient inference*: No exponential decision procedures, no backtracking
 
 
 == Contributions
-1. *MiniNix*: A record calculus with *scoped labels*, *unknown type ★* and *qualified schemes*
+1. *MiniNix*: A typesafe record calculus with *scoped, first-class labels*, *unknown type ★* and *qualified schemes*
 2. *Inference*: A sound and terminating inference algorithm using *deferred lookups*
 3. *Incompleteness*: An incompleteness analysis that shows where the algorithm fails
-4. *First-class labels*: An extension with first-class labels that fits our new approach
 5. *Lean mechanization*: Sorry-free, no additional axioms
 
 
@@ -130,7 +127,7 @@ Respecting the following design goals:
   )),
 )
 
-== Scoped Labels
+== The Semantic of Records
 - A record consists of multiple key-value bindings ${l: τ | m: τ | k : τ}$
 - If a label is present multiple times, the left-most occurrence wins
 
@@ -140,8 +137,8 @@ ${ l: τ | m: τ' | l: τ' }.l quad : τ$
 - Given $e₁ : {ρ₁}$ and $e₂ : {ρ₂}$, the term $(e₁ ‖ e₂)$ has type ${ρ₂ | ρ₁}$
 
 
-== A Three Valued Lookup Relation
-- The left-first lookup relation $ρ.l ↓ r$ traverses a row
+== The Three Valued Lookup Relation
+- We define a new lookup relation $ρ.l ↓ r$ that traverses a row
 - It returns a definite hit, a definite miss or "don't know"
 - The don't know case marks places like the wand ambiguity
 
@@ -163,28 +160,28 @@ $
 
 
 == The Wand Ambiguity, Typed
-- Problem: The result type of $(a ‖ b).l$ depends on which argument has $l$
-- We give it a fresh variable $δ$ and record *how* to compute it
-- The stump $⟨ρ.l ↓ δ⟩$ captures the exact lookup requirement as a qualifier of the scheme
+- Problem: The result type of $(a ‖ b).l$ depends on the argument that contains $l$
+- Instead of deciding it, we return fresh variable $δ$ and record *how* to compute it
+- The constraint $⟨ρ.l ↓ δ⟩$ captures all information needed to compute δ
 
 $
   (a: b: (a ‖ b).l) : ∀(α, β: "Row", δ: "Type"). #h(0.3em) ⟨(β | α).l ↓ δ⟩ ⇒ {α} → {β} → δ
 $
 
-#v(0.5em)
-Each use answers the lookup on its own:
+// #v(0.5em)
+// Each use answers the lookup on its own:
 
-#figure(
-  caption: [Three uses of $f$, with the instantiated lookup and its result.],
-  table(
-    columns: 3,
-    stroke: none,
-    inset: (x: 10pt, y: 6pt),
-    [$f {l = c₁} {}$], [$(ε | l: 𝓫_(c₁)).l$], [$𝓫_(c₁)$],
-    [$f {l = c₁} {l = c₂}$], [$(l: 𝓫_(c₂) | l: 𝓫_(c₁)).l$], [$𝓫_(c₂)$],
-    [$f {} {}$], [$(ε | ε).l$], [★],
-  ),
-)
+// #figure(
+//   caption: [Three uses of $f$, with the instantiated lookup and its result.],
+//   table(
+//     columns: 3,
+//     stroke: none,
+//     inset: (x: 10pt, y: 6pt),
+//     [$f {l = c₁} {}$], [$(ε | l: 𝓫_(c₁)).l$], [$𝓫_(c₁)$],
+//     [$f {l = c₁} {l = c₂}$], [$(l: 𝓫_(c₂) | l: 𝓫_(c₁)).l$], [$𝓫_(c₂)$],
+//     [$f {} {}$], [$(ε | ε).l$], [★],
+//   ),
+// )
 
 == Inference Rules
 #text(12pt, declarative)
@@ -195,95 +192,95 @@ Each use answers the lookup on its own:
 
 == Inference
 - The decision of attribution can be delayed by returning type variables
-- The inference algorithm is algorithm W extended by this very mechanism
-- We add a solver state $S$ that holds *parked stumps* $ ⟨α ⊳ ρ.l ↓ δ⟩ quad Name("stump on blocker") α $
-- Every stump moves through the following states:
-  - *Parked*: A lookup on a row returns $?$ on $α$, and the stump waits as long as $α$ is unsolved
-  - *Stale*: Unification solved the blocker $α$
-  - *Wake-up*: The lookup is re-run; a hit ($δ ≐ τ$) or a miss ($δ ≐ ★$) drops the stump
-- When the lookup returns $?$ on a new blocker $α'$, the stump is *parked* again
+- The inference algorithm stores the undecidible cases for later
+- An undecided lookups is then stored under its blocker: $⟨α ⊳ ρ.l ↓ δ⟩$
+  - We call this a *stump*
+- Unification solves row-variables and turns a stump *stale*
+- So after unification, every stale stump has to be *re-checked*
+- The lookup is re-run and might not return a definite result
+- Otherwise the stump has to be *re-parked* under its new blocker $β$
+
 
 == Lifecycle of a Stump
 #align(center + horizon, scale(135%, reflow: true, text(14pt, stump-lifecycle)))
 
 
-== Row Unification
+== The Benefit of Stumps
 - *Lookups are deferred*, so unification never receives field demands
-- We discovered the *trace monoid* structure of rows which gives two properties:
+- We discovered the *trace monoid* of rows which gives two properties:
   - Normal form
   - Cancellativity: $(ρ | ρ₁) ≈ (ρ | ρ₂)$ implies $ρ₁ ≈ ρ₂$
-- Using these techniques, every move is *forced*, so no backtracking (G4)
-- This lets us type strictly more programs than our reference work by Paszke and Xie
+- Using these techniques, every move is *forced*, so no backtracking // (G4)
+- This lets us type *strictly more* programs than our reference work by Paszke and Xie
 
-#v(0.3em)
-#figure(caption: "The first row-moves, in the order they are tried.", scale(
-  120%,
-  reflow: true,
-  box(width: 15cm, stack(
-    spacing: 8pt,
-    align(center, box(
-      inset: (x: 14pt, y: 7pt),
-      radius: 4pt,
-      fill: luma(96%),
-      stroke: 0.5pt + luma(70%),
-      text(10pt, $s₁ scripts(≐)_r s₂$),
-    )),
-    align(center, text(size: 14pt, fill: luma(60%), "↓")),
-    table(
-      columns: (auto, auto, auto, 1fr, auto),
-      stroke: (x, y) => (top: if y > 0 { 0.4pt + luma(88%) }),
-      inset: (x: 8pt, y: 7pt),
-      row-gutter: 0pt,
+// #v(0.3em)
+// #figure(caption: "The first row-moves, in the order they are tried.", scale(
+//   120%,
+//   reflow: true,
+//   box(width: 15cm, stack(
+//     spacing: 8pt,
+//     align(center, box(
+//       inset: (x: 14pt, y: 7pt),
+//       radius: 4pt,
+//       fill: luma(96%),
+//       stroke: 0.5pt + luma(70%),
+//       text(10pt, $s₁ scripts(≐)_r s₂$),
+//     )),
+//     align(center, text(size: 14pt, fill: luma(60%), "↓")),
+//     table(
+//       columns: (auto, auto, auto, 1fr, auto),
+//       stroke: (x, y) => (top: if y > 0 { 0.4pt + luma(88%) }),
+//       inset: (x: 8pt, y: 7pt),
+//       row-gutter: 0pt,
 
-      u_phase("exhaust", u_band.exhaust, 2),
-      ..u_step(
-        both: true,
-        "U-ε-var",
-        [$⟨⟩ scripts(≐)_r s$ with $s$ field-free],
-        $[overline(β) ≔ ε]$,
-        u_ok,
-      ),
-      ..u_step(
-        both: true,
-        "U-ε-clash",
-        [$⟨⟩ scripts(≐)_r s$ with a field in $s$],
-        u_clash,
-        u_no,
-      ),
+//       u_phase("exhaust", u_band.exhaust, 2),
+//       ..u_step(
+//         both: true,
+//         "U-ε-var",
+//         [$⟨⟩ scripts(≐)_r s$ with $s$ field-free],
+//         $[overline(β) ≔ ε]$,
+//         u_ok,
+//       ),
+//       ..u_step(
+//         both: true,
+//         "U-ε-clash",
+//         [$⟨⟩ scripts(≐)_r s$ with a field in $s$],
+//         u_clash,
+//         u_no,
+//       ),
 
-      u_phase("cancel", u_band.cancel, 2),
-      ..u_step(
-        "U-cancel-L",
-        $α · t₁ scripts(≐)_r α · t₂$,
-        [cancel, recurse on $t₁, t₂$],
-        u_go,
-      ),
-      ..u_step(
-        "U-cancel-R",
-        $t₁ · α scripts(≐)_r t₂ · α$,
-        [cancel, recurse on $t₁, t₂$],
-        u_go,
-      ),
+//       u_phase("cancel", u_band.cancel, 2),
+//       ..u_step(
+//         "U-cancel-L",
+//         $α · t₁ scripts(≐)_r α · t₂$,
+//         [cancel, recurse on $t₁, t₂$],
+//         u_go,
+//       ),
+//       ..u_step(
+//         "U-cancel-R",
+//         $t₁ · α scripts(≐)_r t₂ · α$,
+//         [cancel, recurse on $t₁, t₂$],
+//         u_go,
+//       ),
 
-      u_phase("solve", u_band.solve, 2),
-      ..u_step(
-        "U-var-collapse",
-        both: true,
-        $α scripts(≐)_r s$ + [, ] + $α ∈ "vars"(s)$ + [, $s$ field-free],
-        $[overline(β) ≔ ε]$,
-        u_ok,
-      ),
-      ..u_step(
-        "U-var-solve",
-        both: true,
-        $α scripts(≐)_r s$ + [, ] + $α ∉ "rv"(s)$,
-        $[α ≔ s]$,
-        u_ok,
-      ),
-    ),
-  )),
-))
-
+//       u_phase("solve", u_band.solve, 2),
+//       ..u_step(
+//         "U-var-collapse",
+//         both: true,
+//         $α scripts(≐)_r s$ + [, ] + $α ∈ "vars"(s)$ + [, $s$ field-free],
+//         $[overline(β) ≔ ε]$,
+//         u_ok,
+//       ),
+//       ..u_step(
+//         "U-var-solve",
+//         both: true,
+//         $α scripts(≐)_r s$ + [, ] + $α ∉ "rv"(s)$,
+//         $[α ≔ s]$,
+//         u_ok,
+//       ),
+//     ),
+//   )),
+// ))
 
 == The Wand Ambiguity, Inferred
 $ a: b: (a ‖ b).l $
@@ -294,8 +291,8 @@ $ a: b: (a ‖ b).l $
 4. Use $f {l = c₁} {}$: solving $β ≔ ε$ wakes the stump
 5. Lookup skips $ε$, hits $l: 𝓫_(c₁)$ in $α$: $δ ≔ 𝓫_(c₁)$
 
-#v(0.5em)
-- No guess, no backtracking, no annotation
+// #v(0.5em)
+// - No guess, no backtracking, no annotation
 
 = First-Class Labels
 == Keyed Lookup
@@ -315,19 +312,19 @@ $
 
 = Conclusion & Outlook
 
-== Goals Revisited
-#table(
-  columns: (auto, auto, auto),
-  align: left,
-  stroke: none,
-  inset: (x: 8pt, y: 8pt),
-  [*G1*], [No source changes], [met for MiniNix, not yet for full Nix],
-  [*G2*], [No semantic change], [met by construction: purely static],
-  [*G3*], [Totality], [in part: ★ has no eliminators, inference is incomplete],
-  [*G4*],
-  [Efficient inference],
-  [first-order, no backtracking, terminates; complexity bound open],
-)
+// == Goals Revisited
+// #table(
+//   columns: (auto, auto, auto),
+//   align: left,
+//   stroke: none,
+//   inset: (x: 8pt, y: 8pt),
+//   [*G1*], [No source changes], [met for MiniNix, not yet for full Nix],
+//   [*G2*], [No semantic change], [met by construction: purely static],
+//   [*G3*], [Totality], [in part: ★ has no eliminators, inference is incomplete],
+//   [*G4*],
+//   [Efficient inference],
+//   [first-order, no backtracking, terminates; complexity bound open],
+// )
 
 == Summary
 - A *type-safe record calculus (MiniNix)* with *asymmetric concatenation*, *scoped labels*, the *unknown type ★* and *let-polymorphism*
@@ -339,9 +336,9 @@ $
 - MacroNix, an extension of MiniNix with "trivial" NixLang features
 - A *Lean formalization* of all results: 38,000 lines of code, sorry-free, no additional axioms
 
-== Outlook
-- *Eliminators for ★*: Eliminators can be added using (erasure) gradual typing
-- *Conditionals and Lists*: faithful typing needs unions
+// == Outlook
+// - *Eliminators for ★*: Eliminators can be added using (erasure) gradual typing
+// - *Conditionals and Lists*: faithful typing needs unions
 
 
 = Thank you for listening!
