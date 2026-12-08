@@ -31,7 +31,6 @@
 
 #let meta = [
   == Todo
-  - ★ needs proper introduction
   - Extra slide that motivates the unknown type?
 ]
 
@@ -39,13 +38,13 @@
 1. Motivation
 2. The Declarative System
 3. The Algorithmic System
-5. Extension: First-class labels
-6. Outlook & Conclusion
+4. Extension: First-class labels
+5. Outlook & Conclusion
 
 == Motivation
 - *NixLang* is the domain-specific language (DSL) of the Nix ecosystem
 - The *Nix package manager* hosts over 140,000 packages (four million lines of NixLang code)
-- The package manager is the most up-to-date package repository
+- The package manager is the most up-to-date package repository (Repology)
 - The *NixOS* operating system is known for its reliability and reproducibility guarantees
 - *NixLang has had no static type system for over 20 years*
 - In this thesis, we tackle the issue of *type inference* again
@@ -62,12 +61,12 @@
   ```nix
   {
     name = "Sioyek";
-    version = 1.2.0;
+    version = "1.2.0";
     source = (…);
-    builtInputs = [ pkgs.cc pkgs.rustc ];
+    buildInputs = [ pkgs.cc pkgs.rustc ];
     meta = { … };
   } // {
-    source = pkgs.fetchGitHub {
+    source = pkgs.fetchFromGitHub {
       name = "sioyek";
       commit = "9b12tD5";
     };
@@ -84,28 +83,26 @@ $ a: b: (a ‖ b).l $
 - If neither has $l$, a lookup error occurs
 - The problem is *field-attribution*
 - Whether the field should be attributed to $a$ or $b$ cannot be decided on the spot
-// actually more reasons here
-- So every type system with row unification has to *guess* where the field is from
-- In this thesis we explore another route: *Delaying the lookup operation* as far as possible
+- All existing systems decide early: they annotate, cast, reject, or backtrack
+- In this thesis we explore another route: *Delaying the attribution decision* as far as possible
 
 
 == The Goal of the Thesis
-Desig a *record calculus* for NixLang that:
+Design a *record calculus* for NixLang that:
 - Supports *asymmetric concatenation* and *first-class labels*
 
 #v(1cm)
 
-// A bit overloaded to explain every one of them maybe
 Respecting the following design goals:
 - *G1 No source changes*: A codebase of this size and change frequency cannot be rewritten easily
-- *G2 No semantic change*: The lazy behaviour must be preserved to stay performant
+- *G2 No semantic change*: Typing must not alter evaluation (laziness, errors)
 - *G3 Totality*: Type inference must accept as much code as possible, including bad style
 - *G4 Efficient inference*: To make it applicable, no exponential decision procedures, no backtracking
 
 
 == Contributions
 1. *MiniNix*: A record calculus with *scoped labels*, *unknown type ★* and *qualified schemes*
-2. *Inference*: A sound and terminating inference algorithm with *deferred lookups*
+2. *Inference*: A sound and terminating inference algorithm using *deferred lookups*
 3. *Incompleteness*: An incompleteness analysis that shows where the algorithm fails
 4. *First-class labels*: An extension with first-class labels that fits our new approach
 5. *Lean mechanization*: Sorry-free, no additional axioms
@@ -128,9 +125,6 @@ Respecting the following design goals:
       $
         #type_name("Type") τ, δ & ::= { ρ } \
             #type_name("Row") ρ & ::= ε | α | l: τ | (ρ₁ | ρ₂) \
-        //      #type_name("Constraints") Q & ::= ε | Q, ⟨ρ.l ↓ δ⟩ \
-        //      #type_name("Type Scheme") σ & ::= ∀(macron(α): macron(κ)). Q ⇒ τ | τ \
-        // #type_name("Type Environment") Γ & ::= ∅ | Γ · (x: σ) | Γ · (α: κ) \
       $
     ],
   )),
@@ -138,21 +132,22 @@ Respecting the following design goals:
 
 == Scoped Labels
 - A record consists of multiple key-value bindings ${l: τ | m: τ | k : τ}$
-- If a labels is present multiple times, the left-most occurrence wins
+- If a label is present multiple times, the left-most occurrence wins
 
 ${ l: τ | m: τ' | l: τ' }.l quad : τ$
 
 - Record concatenation then only combines the argument types
-- Given $e₁ : ρ₁$ and $e₂: ρ₂$, the term $(e₁ ‖ e₂)$ has type ${ρ₂ | ρ₁}$
+- Given $e₁ : {ρ₁}$ and $e₂ : {ρ₂}$, the term $(e₁ ‖ e₂)$ has type ${ρ₂ | ρ₁}$
 
 
 == A Three Valued Lookup Relation
-- The left-first lookup relation $e.l ↓ r$ gives precedence to the second operand
-- A blocked lookup advances once substitution solves the row-variable
+- The left-first lookup relation $ρ.l ↓ r$ traverses a row
+- It returns a definite hit, a definite miss or "don't know"
+- The don't know case marks places like the wand ambiguity
 
 #v(3em)
 $
-  r ::= τ #h(1em) Name("found") quad | quad ⊥ #h(1em) Name("absent") quad | quad ? #h(1em) Name("undecidible")
+  r ::= τ #h(1em) Name("found") quad | quad ⊥ #h(1em) Name("absent") quad | quad ? #h(1em) Name("undecided")
 $
 
 #v(0.5em)
@@ -166,12 +161,11 @@ $
   ),
 ))
 
-// todo: add reasoning for ★ here?
 
 == The Wand Ambiguity, Typed
-- Problem: $a: b: (a ‖ b).l$ can still not be typed
-- Instead of deciding the lookup on the spot, *we leave a variable in its place*
-- The constraint $⟨ρ.l ↓ δ⟩$ captures the exact lookup requirement
+- Problem: The result type of $(a ‖ b).l$ depends on which argument has $l$
+- We give it a fresh variable $δ$ and record *how* to compute it
+- The stump $⟨ρ.l ↓ δ⟩$ captures the exact lookup requirement as a qualifier of the scheme
 
 $
   (a: b: (a ‖ b).l) : ∀(α, β: "Row", δ: "Type"). #h(0.3em) ⟨(β | α).l ↓ δ⟩ ⇒ {α} → {β} → δ
@@ -188,7 +182,6 @@ Each use answers the lookup on its own:
     inset: (x: 10pt, y: 6pt),
     [$f {l = c₁} {}$], [$(ε | l: 𝓫_(c₁)).l$], [$𝓫_(c₁)$],
     [$f {l = c₁} {l = c₂}$], [$(l: 𝓫_(c₂) | l: 𝓫_(c₁)).l$], [$𝓫_(c₂)$],
-
     [$f {} {}$], [$(ε | ε).l$], [★],
   ),
 )
@@ -201,29 +194,17 @@ Each use answers the lookup on its own:
 = The Algorithmic System
 
 == Inference
-- We have seen, that the decision of return types can be delayed
-- The inference algorithm is algorithm W extended with the same functionality
-- We add a store S of constraints of the form $ ⟨α ⊳ ρ.l ↓ δ⟩ quad Name("stump on blocker") α $
-- Every such constraint can be in the following states:
-- *Created*: When a lookup on a row return $?$
-- *Blocked*: As long as $α$ is unresolved
-- *Stale*: When unification solved the blocker variable $α$
-- *Solved*: When the lookup succeeds after the blocker $α$ was solved
-- When a new blocker $α'$ is encountered, the state is *blocked* again
+- The decision of attribution can be delayed by returning type variables
+- The inference algorithm is algorithm W extended by this very mechanism
+- We add a solver state $S$ that holds *parked stumps* $ ⟨α ⊳ ρ.l ↓ δ⟩ quad Name("stump on blocker") α $
+- Every stump moves through the following states:
+  - *Parked*: A lookup on a row returns $?$ on $α$, and the stump waits as long as $α$ is unsolved
+  - *Stale*: Unification solved the blocker $α$
+  - *Wake-up*: The lookup is re-run; a hit ($δ ≐ τ$) or a miss ($δ ≐ ★$) drops the stump
+- When the lookup returns $?$ on a new blocker $α'$, the stump is *parked* again
 
 == Lifecycle of a Stump
 #align(center + horizon, scale(135%, reflow: true, text(14pt, stump-lifecycle)))
-
-
-// == Spines and Windows
-// - Flatten a row into a sequence of fields and row-variables, called a *spine*
-
-// $ ((l: 𝓫 | ε) | (α | m: 𝓫)) quad ↦ quad ⟨l: 𝓫, α, m: 𝓫⟩ $
-
-// - Fields with distinct labels commute and nothing crosses a row-variable
-// - Rows modulo $≈$ form a *trace monoid*:
-//   - Decidable equivalence with a normal form
-//   - Cancellative:
 
 
 == Row Unification
@@ -320,8 +301,8 @@ $ a: b: (a ‖ b).l $
 == Keyed Lookup
 - Nix computes labels: `x.${e}` and `{ ${e} = v; }`
 - A row can then contain a label variable $γ$
-- But this acts just like a row-variable
-- We generalize both to *barriers* and the same techniques apply
+- It blocks a lookup exactly like a row-variable
+- We generalize both to *barriers* and the same techniques apply (parking, lookup, uncertainty)
 - Only three new lookup rules and one new unification move are needed
 - Type safety, unification theorems, soundness and termination of inference all carry over
 
@@ -348,17 +329,18 @@ $
   [first-order, no backtracking, terminates; complexity bound open],
 )
 
-== Contributions
-- A *type-safe record calculus (MiniNix)* with *asymmetric concatenation* and *let-polymorphism*
-- A novel *lookup relation* on row types ⟨ρ.l ↓ r⟩ and its treatment as *qualified types*
+== Summary
+- A *type-safe record calculus (MiniNix)* with *asymmetric concatenation*, *scoped labels*, the *unknown type ★* and *let-polymorphism*
+- A novel *lookup relation* $ρ.l ↓ r$ on rows and its treatment as *qualified types*
+- *Row unification* with only forced moves, based on the *trace monoid* structure of rows
 - Sound and terminating inference that *never backtracks* using *deferred lookups*
+- An *incompleteness analysis* that shows where the algorithm fails
 - A simple *first-class label* extension, reusing the *existing machinery*
 - MacroNix, an extension of MiniNix with "trivial" NixLang features
-- A *Lean formalization* of all results, comprising 38,000 lines of code
-
+- A *Lean formalization* of all results: 38,000 lines of code, sorry-free, no additional axioms
 
 == Outlook
-- *Eliminators for ★*: Eleminitors can be added using (erasure) gradual typing
+- *Eliminators for ★*: Eliminators can be added using (erasure) gradual typing
 - *Conditionals and Lists*: faithful typing needs unions
 
 
