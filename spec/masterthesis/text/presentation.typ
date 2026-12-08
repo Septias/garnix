@@ -7,6 +7,7 @@
 #import "./sections/04_unification.typ": (
   u_band, u_clash, u_go, u_no, u_ok, u_phase, u_step,
 )
+#import "./figures/stump-lifecycle.typ": stump-lifecycle
 
 #show: simple-theme.with(
   aspect-ratio: "16-9",
@@ -38,7 +39,6 @@
 1. Motivation
 2. The Declarative System
 3. The Algorithmic System
-4. Limitations of Inference
 5. Extension: First-class labels
 6. Outlook & Conclusion
 
@@ -96,7 +96,7 @@ Desig a *record calculus* for NixLang that:
 #v(1cm)
 
 // A bit overloaded to explain every one of them maybe
-Respect the following design goals:
+Respecting the following design goals:
 - *G1 No source changes*: A codebase of this size and change frequency cannot be rewritten easily
 - *G2 No semantic change*: The lazy behaviour must be preserved to stay performant
 - *G3 Totality*: Type inference must accept as much code as possible, including bad style
@@ -126,11 +126,11 @@ Respect the following design goals:
     ],
     subbox(caption: "Record Types")[
       $
-                 #type_name("Type") τ, δ & ::= { ρ } \
-                     #type_name("Row") ρ & ::= ε | α | l: τ | (ρ₁ | ρ₂) \
-             #type_name("Constraints") Q & ::= ε | Q, ⟨ρ.l ↓ δ⟩ \
-             #type_name("Type Scheme") σ & ::= ∀(macron(α): macron(κ)). Q ⇒ τ | τ \
-        #type_name("Type Environment") Γ & ::= ∅ | Γ · (x: σ) | Γ · (α: κ) \
+        #type_name("Type") τ, δ & ::= { ρ } \
+            #type_name("Row") ρ & ::= ε | α | l: τ | (ρ₁ | ρ₂) \
+        //      #type_name("Constraints") Q & ::= ε | Q, ⟨ρ.l ↓ δ⟩ \
+        //      #type_name("Type Scheme") σ & ::= ∀(macron(α): macron(κ)). Q ⇒ τ | τ \
+        // #type_name("Type Environment") Γ & ::= ∅ | Γ · (x: σ) | Γ · (α: κ) \
       $
     ],
   )),
@@ -142,12 +142,12 @@ Respect the following design goals:
 
 ${ l: τ | m: τ' | l: τ' }.l quad : τ$
 
-- Record concatenation then only the combines the argument types
+- Record concatenation then only combines the argument types
 - Given $e₁ : ρ₁$ and $e₂: ρ₂$, the term $(e₁ ‖ e₂)$ has type ${ρ₂ | ρ₁}$
 
 
 == A Three Valued Lookup Relation
-- The left-first lookup relation $e.l ↓ r$ then gives precedence to the second operand
+- The left-first lookup relation $e.l ↓ r$ gives precedence to the second operand
 - A blocked lookup advances once substitution solves the row-variable
 
 #v(3em)
@@ -166,6 +166,7 @@ $
   ),
 ))
 
+// todo: add reasoning for ★ here?
 
 == The Wand Ambiguity, Typed
 - Problem: $a: b: (a ‖ b).l$ can still not be typed
@@ -192,24 +193,46 @@ Each use answers the lookup on its own:
   ),
 )
 
+== Inference Rules
+#text(12pt, declarative)
+
 #v(0.5em)
 
 = The Algorithmic System
-== Spines and Windows
-- Flatten a row into a sequence of fields and row-variables, called a *spine*
 
-$ ((l: 𝓫 | ε) | (α | m: 𝓫)) quad ↦ quad ⟨l: 𝓫, α, m: 𝓫⟩ $
+== Inference
+- We have seen, that the decision of return types can be delayed
+- The inference algorithm is algorithm W extended with the same functionality
+- We add a store S of constraints of the form $ ⟨α ⊳ ρ.l ↓ δ⟩ quad Name("stump on blocker") α $
+- Every such constraint can be in the following states:
+- *Created*: When a lookup on a row return $?$
+- *Blocked*: As long as $α$ is unresolved
+- *Stale*: When unification solved the blocker variable $α$
+- *Solved*: When the lookup succeeds after the blocker $α$ was solved
+- When a new blocker $α'$ is encountered, the state is *blocked* again
 
-- Fields with distinct labels commute and nothing crosses a row-variable
-- Rows modulo $≈$ form a *trace monoid*:
-  - Decidable equivalence with a normal form
-  - Cancellative: $(ρ | ρ₁) ≈ (ρ | ρ₂)$ implies $ρ₁ ≈ ρ₂$
+== Lifecycle of a Stump
+#align(center + horizon, scale(135%, reflow: true, text(14pt, stump-lifecycle)))
+
+
+// == Spines and Windows
+// - Flatten a row into a sequence of fields and row-variables, called a *spine*
+
+// $ ((l: 𝓫 | ε) | (α | m: 𝓫)) quad ↦ quad ⟨l: 𝓫, α, m: 𝓫⟩ $
+
+// - Fields with distinct labels commute and nothing crosses a row-variable
+// - Rows modulo $≈$ form a *trace monoid*:
+//   - Decidable equivalence with a normal form
+//   - Cancellative:
 
 
 == Row Unification
-- Lookups are deferred, so unification never receives field demands
-- Every move is *forced* (it keeps all unifiers) so no backtracking (G4)
-- Verdicts: a solution $θ$, #clash, #occurs, or #stuck when no move applies
+- *Lookups are deferred*, so unification never receives field demands
+- We discovered the *trace monoid* structure of rows which gives two properties:
+  - Normal form
+  - Cancellativity: $(ρ | ρ₁) ≈ (ρ | ρ₂)$ implies $ρ₁ ≈ ρ₂$
+- Using these techniques, every move is *forced*, so no backtracking (G4)
+- This lets us type strictly more programs than our reference work by Paszke and Xie
 
 #v(0.3em)
 #figure(caption: "The first row-moves, in the order they are tried.", scale(
@@ -281,20 +304,6 @@ $ ((l: 𝓫 | ε) | (α | m: 𝓫)) quad ↦ quad ⟨l: 𝓫, α, m: 𝓫⟩ $
 ))
 
 
-== Inference
-- Algorithm W, except that a blocked lookup is *parked* in the solver state
-
-$ ⟨α ⊳ ρ.l ↓ δ⟩ quad Name("stump on blocker") α $
-
-- When unification solves the blocker, the stump wakes up:
-  - *hit*: unify $δ$ with the field type
-  - *miss*: $δ ≔ ★$
-  - *blocked again*: repark on the new blocker
-- At let, stumps on generalized variables become qualifiers of the scheme
-
-#v(0.5em)
-*Theorem.* Inference terminates, and every instance of the inferred scheme is a declarative typing.
-
 == The Wand Ambiguity, Inferred
 $ a: b: (a ‖ b).l $
 
@@ -307,38 +316,14 @@ $ a: b: (a ‖ b).l $
 #v(0.5em)
 - No guess, no backtracking, no annotation
 
-// = Limitations of Inference
-// == Irreducible Problems
-// Some row equations have no most general unifier:
-
-// #v(0.5em)
-// #figure(caption: "The three irreducible row problems.", table(
-//   columns: (auto, auto, auto),
-//   align: left,
-//   stroke: none,
-//   inset: (x: 8pt, y: 6pt),
-//   [*Wand*], [$(α₁ | … | α_n) scripts(≐)_r (l: 𝓫)$], [no mgu],
-//   [*Two-sided*], [$(α | l: 𝓫) scripts(≐)_r (l: 𝓫 | β)$], [no mgu],
-//   [*Shift*], [$(α | l: 𝓫) scripts(≐)_r (l: 𝓫 | α)$], [no finite complete set],
-// ))
-
-// #v(0.5em)
-// - All three are reported as #stuck
-// - The running example avoids them: its lookup is deferred, never handed to unification
-
-// == Where Inference Gives Up
-// - *Solvable but stuck*: $(α | l: 𝓫) scripts(≐)_r (β | m: 𝓫)$ has an mgu, but the host move only works at the leading end
-// - *Stuck equations*: a typing needs only some unifier; inference needs a most general one
-// - *Partially generalized lets*: a variable that cannot be generalized stays monomorphic
-// - *Dead bindings*: $#b[let] x = c #h(0.2em) c #b[in] c$ types declaratively but clashes in inference
-// - *Unrestricted T-★-intro*: ★ acts as a top type, unification only finds common instances
-
 = First-Class Labels
 == Keyed Lookup
 - Nix computes labels: `x.${e}` and `{ ${e} = v; }`
-- Keys $k ::= l | α | ∗$: literal, label variable, or unknown string
-- Key comparison is three-valued: two literals are equal or apart, *everything else is undecided*
-- A field under a non-literal key acts like a row-variable: a *barrier* for lookup
+- A row can then contain a label variable $γ$
+- But this acts just like a row-variable
+- We generalize both to *barriers* and the same techniques apply
+- Only three new lookup rules and one new unification move are needed
+- Type safety, unification theorems, soundness and termination of inference all carry over
 
 #v(0.5em)
 $
@@ -346,32 +331,30 @@ $
 $
 
 #v(0.5em)
-- Only three new lookup rules and one new unification move are needed
-- Type safety, unification theorems, soundness and termination of inference all carry over
 
-= Conclusion
+= Conclusion & Outlook
 
-== Typed Nix Code
-Inferred by the Lean implementation on *MacroNix*:
+// == Typed Nix Code
+// Inferred by the Lean implementation on *MacroNix*:
 
-#v(0.5em)
-#figure(caption: "The conditional-extension idiom and its inferred type.", text(
-  15pt,
-)[
-  ```nix
-  drv: drv // { meta = (drv.meta or {}) // { broken = false; }; }
-  ```
-  $
-    ⟨(ρ₁ | "meta": {ε})."meta" ↓ {ρ₂}⟩ ⇒ {ρ₁} → {"meta": {"broken": "bool" | ρ₂} | ρ₁}
-  $
-])
+// #v(0.5em)
+// #figure(caption: "The conditional-extension idiom and its inferred type.", text(
+//   15pt,
+// )[
+//   ```nix
+//   drv: drv // { meta = (drv.meta or {}) // { broken = false; }; }
+//   ```
+//   $
+//     ⟨(ρ₁ | "meta": {ε})."meta" ↓ {ρ₂}⟩ ⇒ {ρ₁} → {"meta": {"broken": "bool" | ρ₂} | ρ₁}
+//   $
+// ])
 
-- `broken` shadows the old one, all other fields of `meta` and `drv` survive
-- The default `or {}` ensures the lookup never misses
-- Override and conditional extension are typed likewise; `optionalAttrs` needs unions for its conditional
+// - `broken` shadows the old one, all other fields of `meta` and `drv` survive
+// - The default `or {}` ensures the lookup never misses
+// - Override and conditional extension are typed likewise; `optionalAttrs` needs unions for its conditional
 
 == Goals Revisited
-#figure(caption: "The design goals and how far MiniNix meets them.", table(
+#table(
   columns: (auto, auto, auto),
   align: left,
   stroke: none,
@@ -382,21 +365,20 @@ Inferred by the Lean implementation on *MacroNix*:
   [*G4*],
   [Efficient inference],
   [first-order, no backtracking, terminates; complexity bound open],
-))
+)
 
 == Contributions
 - A *type-safe record calculus (MiniNix)* with *asymmetric concatenation* and *let-polymorphism*
 - A novel *lookup relation* on row types ⟨ρ.l ↓ r⟩ and its treatment as *qualified types*
 - Sound and terminating inference that *never backtracks* using *deferred lookups*
 - A simple *first-class label* extension, reusing the *existing machinery*
+- MacroNix, an extension of MiniNix with "trivial" NixLang features
 - A *Lean formalization* of all results, comprising 38,000 lines of code
 
 
 == Outlook
-- *Eliminators for ★*: gradual typing without casts, relying on the runtime checks of the Nix evaluator
+- *Eliminators for ★*: Eleminitors can be added using (erasure) gradual typing
 - *Conditionals and Lists*: faithful typing needs unions
-- *Recursion*: recursive lets with the standard ML treatment
-- *Row equivalence*: identify ${l: τ | l: τ′}$ with ${l: τ}$, as Nix does
 
 
 = Thank you for listening!
@@ -405,8 +387,6 @@ Inferred by the Lean implementation on *MacroNix*:
 #set heading(numbering: none)
 
 = Backup
-== Typing Rules
-#text(12pt, declarative)
 
 == Operational Semantics
 #text(13pt, semantics)
