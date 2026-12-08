@@ -334,25 +334,6 @@ $
 
 = Conclusion & Outlook
 
-// == Typed Nix Code
-// Inferred by the Lean implementation on *MacroNix*:
-
-// #v(0.5em)
-// #figure(caption: "The conditional-extension idiom and its inferred type.", text(
-//   15pt,
-// )[
-//   ```nix
-//   drv: drv // { meta = (drv.meta or {}) // { broken = false; }; }
-//   ```
-//   $
-//     ⟨(ρ₁ | "meta": {ε})."meta" ↓ {ρ₂}⟩ ⇒ {ρ₁} → {"meta": {"broken": "bool" | ρ₂} | ρ₁}
-//   $
-// ])
-
-// - `broken` shadows the old one, all other fields of `meta` and `drv` survive
-// - The default `or {}` ensures the lookup never misses
-// - Override and conditional extension are typed likewise; `optionalAttrs` needs unions for its conditional
-
 == Goals Revisited
 #table(
   columns: (auto, auto, auto),
