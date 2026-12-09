@@ -48,8 +48,8 @@
 
 
 == Usage of NixLang
-- Systems and packages configurations are built from *records*
-- A record is a composed of multiple key-value bindings
+- Systems and packages are configured using *records*
+- A record is a composed of multiple *key-value bindings*
 
 #v(0.5em)
 #figure(caption: "A package definition, partially overridden with //.", text(
@@ -80,8 +80,8 @@ $ a: b: (a ‖ b).l $
 - If neither has $l$, a lookup error occurs
 - The problem is *field-attribution*
 - Whether the field should be attributed to $a$ or $b$ cannot be decided on the spot
-- All existing systems decide early: they annotate, cast, reject, or backtrack
-- In this thesis we explore another route: *Delaying the attribution decision* as long as possible
+- All existing systems decide *early*: they annotate, cast, reject, or backtrack
+- We explore another route: *Delaying the attribution decision* as long as possible
 
 
 == The Goal of the Thesis
@@ -191,13 +191,14 @@ $
 = The Algorithmic System
 
 == Inference
+- Inference is the process of type-reconstruction
 - The decision of attribution can be delayed by returning type variables
-- The inference algorithm stores the undecidible cases for later
-- An undecided lookups is then stored under its blocker: $⟨α ⊳ ρ.l ↓ δ⟩$
-  - We call this a *stump*
-- Unification solves row-variables and turns a stump *stale*
-- So after unification, every stale stump has to be *re-checked*
-- The lookup is re-run and might not return a definite result
+- When the lookup relation returns an $?$ the lookup is undecidable
+- An undecided lookups is stored in the inference algorithm state
+- We call this a *stump* $⟨α ⊳ ρ.l ↓ δ⟩$
+- When unification solves the row-variable $α$, a stump becomes *stale*
+- Lookup can then advance further into the row and might find a solution
+- After unification, every stale stump has to be *re-checked*
 - Otherwise the stump has to be *re-parked* under its new blocker $β$
 
 
@@ -213,86 +214,6 @@ $
 - Using these techniques, every move is *forced*, so no backtracking // (G4)
 - This lets us type *strictly more* programs than our reference work by Paszke and Xie
 
-// #v(0.3em)
-// #figure(caption: "The first row-moves, in the order they are tried.", scale(
-//   120%,
-//   reflow: true,
-//   box(width: 15cm, stack(
-//     spacing: 8pt,
-//     align(center, box(
-//       inset: (x: 14pt, y: 7pt),
-//       radius: 4pt,
-//       fill: luma(96%),
-//       stroke: 0.5pt + luma(70%),
-//       text(10pt, $s₁ scripts(≐)_r s₂$),
-//     )),
-//     align(center, text(size: 14pt, fill: luma(60%), "↓")),
-//     table(
-//       columns: (auto, auto, auto, 1fr, auto),
-//       stroke: (x, y) => (top: if y > 0 { 0.4pt + luma(88%) }),
-//       inset: (x: 8pt, y: 7pt),
-//       row-gutter: 0pt,
-
-//       u_phase("exhaust", u_band.exhaust, 2),
-//       ..u_step(
-//         both: true,
-//         "U-ε-var",
-//         [$⟨⟩ scripts(≐)_r s$ with $s$ field-free],
-//         $[overline(β) ≔ ε]$,
-//         u_ok,
-//       ),
-//       ..u_step(
-//         both: true,
-//         "U-ε-clash",
-//         [$⟨⟩ scripts(≐)_r s$ with a field in $s$],
-//         u_clash,
-//         u_no,
-//       ),
-
-//       u_phase("cancel", u_band.cancel, 2),
-//       ..u_step(
-//         "U-cancel-L",
-//         $α · t₁ scripts(≐)_r α · t₂$,
-//         [cancel, recurse on $t₁, t₂$],
-//         u_go,
-//       ),
-//       ..u_step(
-//         "U-cancel-R",
-//         $t₁ · α scripts(≐)_r t₂ · α$,
-//         [cancel, recurse on $t₁, t₂$],
-//         u_go,
-//       ),
-
-//       u_phase("solve", u_band.solve, 2),
-//       ..u_step(
-//         "U-var-collapse",
-//         both: true,
-//         $α scripts(≐)_r s$ + [, ] + $α ∈ "vars"(s)$ + [, $s$ field-free],
-//         $[overline(β) ≔ ε]$,
-//         u_ok,
-//       ),
-//       ..u_step(
-//         "U-var-solve",
-//         both: true,
-//         $α scripts(≐)_r s$ + [, ] + $α ∉ "rv"(s)$,
-//         $[α ≔ s]$,
-//         u_ok,
-//       ),
-//     ),
-//   )),
-// ))
-
-== The Wand Ambiguity, Inferred
-$ a: b: (a ‖ b).l $
-
-1. $a: {α}$, $b: {β}$, concatenation gives ${β | α}$
-2. Lookup $(β | α).l$ stops at $β$: park $⟨β ⊳ (β | α).l ↓ δ⟩$, result $δ$
-3. Generalize: $∀α, β, δ. #h(0.3em) ⟨(β | α).l ↓ δ⟩ ⇒ {α} → {β} → δ$
-4. Use $f {l = c₁} {}$: solving $β ≔ ε$ wakes the stump
-5. Lookup skips $ε$, hits $l: 𝓫_(c₁)$ in $α$: $δ ≔ 𝓫_(c₁)$
-
-// #v(0.5em)
-// - No guess, no backtracking, no annotation
 
 = First-Class Labels
 == Keyed Lookup
@@ -310,7 +231,7 @@ $
 
 #v(0.5em)
 
-= Conclusion & Outlook
+= Conclusion
 
 // == Goals Revisited
 // #table(
@@ -347,6 +268,18 @@ $
 #set heading(numbering: none)
 
 = Backup
+
+== The Wand Ambiguity, Inferred
+$ a: b: (a ‖ b).l $
+
+1. $a: {α}$, $b: {β}$, concatenation gives ${β | α}$
+2. Lookup $(β | α).l$ stops at $β$: park $⟨β ⊳ (β | α).l ↓ δ⟩$, result $δ$
+3. Generalize: $∀α, β, δ. #h(0.3em) ⟨(β | α).l ↓ δ⟩ ⇒ {α} → {β} → δ$
+4. Use $f {l = c₁} {}$: solving $β ≔ ε$ wakes the stump
+5. Lookup skips $ε$, hits $l: 𝓫_(c₁)$ in $α$: $δ ≔ 𝓫_(c₁)$
+
+// #v(0.5em)
+// - No guess, no backtracking, no annotation
 
 == Operational Semantics
 #text(13pt, semantics)
